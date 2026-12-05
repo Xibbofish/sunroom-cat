@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const sound = document.querySelector('#sound');
   const soundStatus = document.querySelector('#sound-status');
   const lighting = document.querySelector('#lighting');
+  const handVisibility = document.querySelector('#hand-visibility');
   const fullscreen = document.querySelector('#fullscreen');
   const coats = [...document.querySelectorAll('#coats button')];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -30,7 +31,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const shearY = spring();
   const tailX = spring();
   const tailY = spring();
-  const hand = { x: 0, y: 0, angle: 0, alpha: 0 };
+  const hand = { angle: -.12, alpha: 0, shown: true };
   const view = { width: 1, height: 1, dpr: 1 };
   const catRect = { x: 0, y: 0, width: 1, height: 1 };
   const light = { x: 0, y: 0, dx: 0, dy: 0, radius: 1, pressure: 0, ruffle: 0, shade: 1 };
@@ -126,10 +127,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     keyboard.x = catRect.x + catRect.width * .52;
     keyboard.y = catRect.y + catRect.height * .49;
-    if (!pointer.active) {
-      contact.x = hand.x = keyboard.x;
-      contact.y = hand.y = keyboard.y;
-    }
     paintGroundShadow();
   }
 
@@ -194,22 +191,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  function listenForTouch() {
+  function listenForInput() {
     scene.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0) return;
       mapPointer(event);
       pointer.id = event.pointerId;
       pointer.held = true;
-      scene.setPointerCapture(event.pointerId);
       if (tailAtPoint(pointer.x, pointer.y) > .16) {
         Object.assign(grab, {active: true, x: pointer.x, y: pointer.y});
       }
+      if (event.pointerType !== 'mouse' || grab.active) scene.setPointerCapture(event.pointerId);
     });
     scene.addEventListener('pointermove', event => {
       if (event.isPrimary && (event.pointerType === 'mouse' || pointer.id === event.pointerId)) mapPointer(event);
     });
     scene.addEventListener('pointerleave', () => {
-      if (!pointer.held) pointer.active = false;
+      if (grab.active || (pointer.held && pointer.type !== 'mouse')) return;
+      pointer.active = pointer.held = false;
+      pointer.id = null;
     });
     for (const name of ['pointerup','pointercancel','lostpointercapture']) scene.addEventListener(name, finishPointer);
     window.addEventListener('blur', () => {
@@ -265,14 +264,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     context.restore();
   }
 
-  function paintHand(touching, pressure) {
+  function paintInput(touching, pressure, showTip) {
     setScale(context, scene);
     context.clearRect(0, 0, view.width, view.height);
-    if (hand.alpha < .008) return;
-    const width = clamp(catRect.width * .39, 75, 310);
+    const {x, y} = contact;
+    if (hand.alpha > .008) paintHand(x, y, touching, pressure);
+    if (showTip) {
+      context.beginPath();
+      context.arc(x, y, touching ? 5 : 4, 0, Math.PI * 2);
+      context.lineWidth = 3;
+      context.strokeStyle = '#262b21e6';
+      context.stroke();
+      context.lineWidth = 1.5;
+      context.strokeStyle = '#fff8e5';
+      context.stroke();
+    }
+  }
+
+  function paintHand(x, y, touching, pressure) {
+    const width = clamp(catRect.width * .32, 65, 246);
     const height = width * handArt.height / handArt.width;
-    const x = hand.x;
-    const y = hand.y;
     context.save();
     context.translate(x, y);
     context.rotate(hand.angle);
@@ -284,8 +295,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     context.fillStyle = touchShadow;
     context.fillRect(-width * .28, -width * .23, width * .56, width * .56);
     context.scale(1, 1 / .55);
-    const left = -width * .50;
-    const top = -height * .025 + pressure * width * .007;
+    // The middle fingertip is the pivot, so turning the wrist cannot move the contact point.
+    const left = -width * .498;
+    const top = -height * .030;
     const sleeveSplit = Math.round(handArt.height * .64);
     const topHeight = height * sleeveSplit / handArt.height;
     const reach = (view.height - y + width * .22) / Math.cos(hand.angle);
@@ -295,7 +307,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     context.drawImage(handArt, 0, sleeveSplit, handArt.width, handArt.height - sleeveSplit,
       left, top + topHeight - .4, width, sleeveHeight + .4);
     context.restore();
-    if (touching && pressure > .13) paintFlyaway(x, y, pressure, hand.angle, width * .53);
+    if (touching && pressure > .13) {
+      const head = catHeadAt((x - catRect.x) / catRect.width, (y - catRect.y) / catRect.height);
+      const looseFur = pressure * (1 - head);
+      if (looseFur > .13) paintFlyaway(x, y, looseFur, hand.angle, width * .53);
+    }
   }
 
   function updateFeedback(touching, speed) {
@@ -311,7 +327,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       previousMeter = level;
       feedback.style.setProperty('--purr', .23 + level / 32 * .77);
     }
-    stage.toggleAttribute('data-hand', pointer.active && !keyboard.active && hand.alpha > .32);
     stage.toggleAttribute('data-contact', touching);
     stage.toggleAttribute('data-tail-grab', grab.active);
     audio?.setLevel(purr);
@@ -331,23 +346,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     const f = pointer.type === 'mouse' || keyboard.active ? 1 : .7 + pointer.force * .55;
     const strength = touching ? clamp((.11 + speed * .78 + (pointer.held ? .20 : 0)) * f, 0, 1) : 0;
 
+    // One position drives hit testing, the fingertip and the fur response. Only the wrist
+    // and the cat's spring motion are eased, so fast moves don't pull the tip off target.
     if (seen) {
-      if (hand.alpha < .018) {
-        hand.x = contact.x = input.x;
-        hand.y = contact.y = input.y;
-      }
-      contact.x = follow(contact.x, input.x, 31, dt);
-      contact.y = follow(contact.y, input.y, 31, dt);
-      contact.dx = follow(contact.dx, pointer.dx, 11, dt);
-      contact.dy = follow(contact.dy, pointer.dy, 11, dt);
-      hand.x = follow(hand.x, input.x, 38, dt);
-      hand.y = follow(hand.y, input.y, 38, dt);
+      contact.x = input.x;
+      contact.y = input.y;
+      contact.dx = follow(contact.dx, pointer.dx, 14, dt);
+      contact.dy = follow(contact.dy, pointer.dy, 14, dt);
     }
-    hand.angle = follow(hand.angle, -.14 + contact.dx * speed * .53, 10, dt);
-    const nearCat = input.x > catRect.x - catRect.width * .02 && input.x < catRect.x + catRect.width * 1.02
-      && input.y > catRect.y - catRect.height * .02 && input.y < catRect.y + catRect.height * 1.02;
-    const handVisibility = touching || grab.active ? 1 : nearCat ? .62 : 0;
-    hand.alpha = follow(hand.alpha, seen ? handVisibility : 0, 15, dt);
+    hand.angle = follow(hand.angle, -.12 + contact.dx * speed * .22 * motion, 13, dt);
+    hand.alpha = hand.shown && seen && (touching || grab.active)
+      ? follow(hand.alpha, 1, 23, dt) : 0;
 
     const softness = motion ? 1 : .64;
     stepSpring(press, strength * softness, dt, feel.press, feel.rebound);
@@ -373,7 +382,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         radius: catRect.width * .14, pressure, ruffle: speed * softness, shade: 1});
       renderer.draw(texture, grid, view, light);
     }
-    paintHand(touching, press.value);
+    const showTip = seen && (keyboard.active || (pointer.type !== 'mouse' && hand.alpha < .4));
+    paintInput(touching, press.value, showTip);
     requestAnimationFrame(frame);
   }
 
@@ -406,6 +416,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.documentElement.toggleAttribute('data-moon', moon);
     lighting.setAttribute('aria-pressed', moon);
     lighting.textContent = moon ? '切换日光' : '切换月光';
+  });
+  handVisibility.addEventListener('click', () => {
+    hand.shown = !hand.shown;
+    handVisibility.setAttribute('aria-pressed', hand.shown);
   });
   for (const choice of coats) {
     choice.addEventListener('click', () => {
@@ -457,7 +471,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     selectRenderer();
     resize();
     new ResizeObserver(resize).observe(stage);
-    listenForTouch();
+    listenForInput();
     stage.setAttribute('aria-busy', 'false');
     requestAnimationFrame(frame);
   } catch (error) {

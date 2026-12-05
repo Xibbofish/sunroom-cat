@@ -48,7 +48,7 @@
     header p { margin: 0; font-size: .83rem; color: var(--soft); }
     .simulator { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--rule); border-radius: 14px; background: var(--toolbar); box-shadow: 0 15px 35px var(--shadow); }
     .stage { position: relative; isolation: isolate; aspect-ratio: 3 / 2; max-height: min(72vh, 680px); overflow: hidden; background: #545641; cursor: crosshair; touch-action: none; user-select: none; }
-    .stage[data-hand] { cursor: none; }
+    .stage[data-tail-grab] { cursor: grabbing; }
     .stage img, .stage canvas, .moonlight { display: block; position: absolute; width: 100%; height: 100%; inset: 0; }
     .stage img { object-fit: cover; }
     .cat-layer { pointer-events: none; }
@@ -123,6 +123,7 @@
         </div>
         <div role="group" aria-label="场景设置">
           <button type="button" id="sound" aria-label="呼噜声" aria-pressed="false">开启声音</button>
+          <button type="button" id="hand-visibility" aria-pressed="true">显示手部</button>
           <button type="button" id="lighting" aria-label="月光模式" aria-pressed="false">切换月光</button>
           <button type="button" id="fullscreen" aria-label="全屏" aria-pressed="false">全屏</button>
         </div>
