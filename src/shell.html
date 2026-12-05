@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>窗边小憩</title>
+  <!--
+    Textures generated with the built-in image generator.
+    Cat: photorealistic adult silver-brown mackerel tabby with white chin and paws, seen from
+    55 degrees above, sleeping on its side with closed eyes and a visible curved tail;
+    warm window light, transparent cutout, tail mostly separated from the body by a narrow gap.
+    Room: empty sage-green linen window-seat cushion with quilt seams and tactile fabric,
+    warm antique wood, dappled afternoon light, a sliver of wool blanket; overhead 3:2 photo.
+    Hand: an overhead photograph of the back of one relaxed hand and a long olive-gray
+    ribbed sleeve extending through the bottom, fingers up in a gentle petting pose;
+    amber light from top left, tall transparent cutout.
+  -->
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #eeede2;
+      --ink: #252d24;
+      --soft: #52604f;
+      --toolbar: #f7f6eb;
+      --rule: #c5c9b6;
+      --active: #dce3cb;
+      --accent: #3e632c;
+      --shadow: #333d242d;
+      font: 16px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    :root[data-moon] {
+      color-scheme: dark;
+      --page: #202725;
+      --ink: #eeeede;
+      --soft: #c0cbb6;
+      --toolbar: #293330;
+      --rule: #59685e;
+      --active: #405344;
+      --accent: #c0df9f;
+      --shadow: #1319157a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); }
+    main { width: min(1130px, 100%); padding: 24px clamp(14px, 3.2vw, 40px) 25px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 18px; margin-bottom: 13px; }
+    h1 { margin: 0; font: 700 clamp(30px, 4.1vw, 42px)/1.2 "Songti SC", "Noto Serif CJK SC", SimSun, serif; letter-spacing: .085em; }
+    header p { margin: 0; font-size: .83rem; color: var(--soft); }
+    .simulator { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--rule); border-radius: 14px; background: var(--toolbar); box-shadow: 0 15px 35px var(--shadow); }
+    .stage { position: relative; isolation: isolate; aspect-ratio: 3 / 2; max-height: min(72vh, 680px); overflow: hidden; background: #545641; cursor: crosshair; touch-action: none; user-select: none; }
+    .stage[data-hand] { cursor: none; }
+    .stage img, .stage canvas, .moonlight { display: block; position: absolute; width: 100%; height: 100%; inset: 0; }
+    .stage img { object-fit: cover; }
+    .cat-layer { pointer-events: none; }
+    #cat-fallback { display: none; }
+    .stage[data-renderer="canvas2d"] #cat-gl { display: none; }
+    .stage[data-renderer="canvas2d"] #cat-fallback { display: block; }
+    .stage[data-tonal="warm"] .cat-layer { filter: sepia(.43) saturate(1.46) hue-rotate(-11deg) brightness(1.03); }
+    .stage[data-tonal="ash"] .cat-layer { filter: saturate(.22) hue-rotate(3deg) brightness(.86) contrast(1.04); }
+    #scene { outline: none; -webkit-tap-highlight-color: transparent; }
+    #scene:focus-visible { outline: 2px solid #f5efdd; outline-offset: -5px; }
+    .moonlight { pointer-events: none; opacity: 0; transition: opacity .32s ease; background: radial-gradient(ellipse at 14% 7%, #96acdc46, transparent 56%), #0b18388e; }
+    :root[data-moon] .moonlight { opacity: 1; }
+    :root[data-moon] #window { filter: saturate(.6); }
+    .status {
+      position: absolute; pointer-events: none; left: 14px; bottom: 14px; z-index: 1;
+      padding: 5px 9px; color: #fffef2; background: #232b21dc; border: 1px solid #e9eddb45;
+      border-radius: 99px; font-size: .72rem; display: flex; gap: 7px; align-items: center;
+    }
+    .purr-meter { display: flex; align-items: center; gap: 2px; height: 12px; }
+    .purr-meter span { display: block; width: 2px; height: var(--height); transform: scaleY(var(--purr, .26)); background: #d3e69e; border-radius: 2px; }
+    .toolbar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; padding: 8px 12px; border-top: 1px solid var(--rule); }
+    .toolbar [role="group"] { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    button {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center; min-height: 42px;
+      padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--ink);
+      font: inherit; font-size: .81rem; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    button[aria-pressed="true"] { background: var(--active); border-color: var(--rule); }
+    button:hover { border-color: var(--rule); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--swatch); border: 1px solid #211f2980; }
+    .simulator:fullscreen, .simulator.full-viewport { border: 0; border-radius: 0; width: 100%; height: 100%; }
+    .simulator.full-viewport { position: fixed; inset: 0; z-index: 10; height: 100dvh; }
+    .simulator:fullscreen .stage, .simulator.full-viewport .stage { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; }
+    .simulator:fullscreen .toolbar, .simulator.full-viewport .toolbar { padding-bottom: max(env(safe-area-inset-bottom), 8px); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 650px) {
+      main { padding-top: 16px; }
+      header { display: block; }
+      header p { margin-top: 4px; }
+      .stage { aspect-ratio: 1 / 1; }
+      .toolbar { padding: 6px 8px; }
+      button { min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .moonlight { transition: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>窗边小憩</h1>
+      <p id="hint">划过猫背梳梳毛，按住尾巴就能轻轻拖动。</p>
+    </header>
+    <section class="simulator" id="simulator" aria-label="窗边撸猫">
+      <div class="stage" id="stage" aria-busy="true" data-tonal="natural">
+        <img id="window" alt="" draggable="false">
+        <canvas id="shadows" class="cat-layer" aria-hidden="true"></canvas>
+        <canvas id="cat-gl" class="cat-layer" aria-hidden="true"></canvas>
+        <canvas id="cat-fallback" class="cat-layer" aria-hidden="true"></canvas>
+        <canvas id="scene" tabindex="0" aria-label="窗台上睡觉的猫" aria-describedby="hint keyboard">在支持 Canvas 的浏览器中打开此文件。</canvas>
+        <div class="moonlight"></div>
+        <div class="status" id="feedback">
+          <span class="purr-meter" aria-hidden="true"><span style="--height:5px"></span><span style="--height:12px"></span><span style="--height:8px"></span></span>
+          <span id="scene-status">正在铺好窗台…</span>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div id="coats" role="group" aria-label="毛色">
+          <button type="button" data-coat="natural" aria-pressed="true"><i class="swatch" style="--swatch:#8f7c64"></i>虎斑</button>
+          <button type="button" data-coat="warm" aria-pressed="false"><i class="swatch" style="--swatch:#b46e46"></i>暖棕</button>
+          <button type="button" data-coat="ash" aria-pressed="false"><i class="swatch" style="--swatch:#8f9295"></i>银灰</button>
+        </div>
+        <div role="group" aria-label="场景设置">
+          <button type="button" id="sound" aria-label="呼噜声" aria-pressed="false">开启声音</button>
+          <button type="button" id="lighting" aria-label="月光模式" aria-pressed="false">切换月光</button>
+          <button type="button" id="fullscreen" aria-label="全屏" aria-pressed="false">全屏</button>
+        </div>
+      </div>
+      <p id="keyboard" class="sr-only">方向键移动手指，按住空格抚摸。焦点可用 Tab 键移出。</p>
+      <p id="sound-status" class="sr-only" role="status"></p>
+    </section>
+  </main>
+  <script>
+/*__SIMULATOR_SOURCE__*/
+  </script>
+  <script type="application/json" id="embedded-textures">__EMBEDDED_TEXTURES__</script>
+</body>
+</html>
