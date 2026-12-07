@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const sound = document.querySelector('#sound');
   const soundStatus = document.querySelector('#sound-status');
   const lighting = document.querySelector('#lighting');
-  const handVisibility = document.querySelector('#hand-visibility');
+  const pointerVisibility = document.querySelector('#pointer-visibility');
   const fullscreen = document.querySelector('#fullscreen');
   const coats = [...document.querySelectorAll('#coats button')];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const shearY = spring();
   const tailX = spring();
   const tailY = spring();
-  const hand = { angle: -.12, alpha: 0, shown: true };
+  const hand = { angle: -.12, alpha: 0 };
   const view = { width: 1, height: 1, dpr: 1 };
   const catRect = { x: 0, y: 0, width: 1, height: 1 };
   const light = { x: 0, y: 0, dx: 0, dy: 0, radius: 1, pressure: 0, ruffle: 0, shade: 1 };
@@ -355,7 +355,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       contact.dy = follow(contact.dy, pointer.dy, 14, dt);
     }
     hand.angle = follow(hand.angle, -.12 + contact.dx * speed * .22 * motion, 13, dt);
-    hand.alpha = hand.shown && seen && (touching || grab.active)
+    hand.alpha = seen && (touching || grab.active)
       ? follow(hand.alpha, 1, 23, dt) : 0;
 
     const softness = motion ? 1 : .64;
@@ -417,9 +417,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     lighting.setAttribute('aria-pressed', moon);
     lighting.textContent = moon ? '切换日光' : '切换月光';
   });
-  handVisibility.addEventListener('click', () => {
-    hand.shown = !hand.shown;
-    handVisibility.setAttribute('aria-pressed', hand.shown);
+  pointerVisibility.addEventListener('click', () => {
+    const hidden = stage.toggleAttribute('data-pointer-hidden');
+    pointerVisibility.setAttribute('aria-pressed', !hidden);
   });
   for (const choice of coats) {
     choice.addEventListener('click', () => {
